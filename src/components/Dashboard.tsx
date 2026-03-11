@@ -15,9 +15,10 @@ const data = [
 
 interface DashboardProps {
   profile: UserProfile | null;
+  onNavigate: (page: string) => void;
 }
 
-export default function Dashboard({ profile }: DashboardProps) {
+export default function Dashboard({ profile, onNavigate }: DashboardProps) {
   if (!profile) return null;
 
   return (
@@ -88,15 +89,24 @@ export default function Dashboard({ profile }: DashboardProps) {
 
       {/* Quick Actions */}
       <div className="flex justify-between gap-4">
-        <button className="flex-1 bg-[#151b2d] hover:bg-[#1c243a] transition-colors rounded-2xl py-4 flex flex-col items-center gap-2 border border-white/5">
+        <button 
+          onClick={() => onNavigate('invest')}
+          className="flex-1 bg-[#151b2d] hover:bg-[#1c243a] transition-colors rounded-2xl py-4 flex flex-col items-center gap-2 border border-white/5"
+        >
           <ArrowUpRight className="w-6 h-6 text-emerald-500" />
           <span className="text-xs font-medium">Invest</span>
         </button>
-        <button className="flex-1 bg-[#151b2d] hover:bg-[#1c243a] transition-colors rounded-2xl py-4 flex flex-col items-center gap-2 border border-white/5">
+        <button 
+          onClick={() => onNavigate('deposit')}
+          className="flex-1 bg-[#151b2d] hover:bg-[#1c243a] transition-colors rounded-2xl py-4 flex flex-col items-center gap-2 border border-white/5"
+        >
           <ArrowDownLeft className="w-6 h-6 text-blue-500" />
           <span className="text-xs font-medium">Deposit</span>
         </button>
-        <button className="flex-1 bg-[#151b2d] hover:bg-[#1c243a] transition-colors rounded-2xl py-4 flex flex-col items-center gap-2 border border-white/5">
+        <button 
+          onClick={() => onNavigate('withdraw')}
+          className="flex-1 bg-[#151b2d] hover:bg-[#1c243a] transition-colors rounded-2xl py-4 flex flex-col items-center gap-2 border border-white/5"
+        >
           <Wallet className="w-6 h-6 text-purple-500" />
           <span className="text-xs font-medium">Withdraw</span>
         </button>

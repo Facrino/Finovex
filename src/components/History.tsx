@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { UserProfile, Transaction } from '../types';
-import { ref, onValue, query, orderByKey } from 'firebase/database';
+import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { motion } from 'motion/react';
 import { ArrowUpRight, ArrowDownLeft, TrendingUp, Wallet, Gift, Clock } from 'lucide-react';
@@ -12,19 +12,21 @@ export default function History({ profile }: { profile: UserProfile | null }) {
   useEffect(() => {
     if (!profile) return;
 
-    const txRef = ref(db, `transactions/${profile.uid}`);
+    const q = query(
+      collection(db, 'transactions'),
+      where('userId', '==', profile.uid),
+      orderBy('timestamp', 'desc')
+    );
     
-    const unsubscribe = onValue(txRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const txs = Object.keys(data).map(key => ({
-          id: key,
-          ...data[key]
-        } as Transaction)).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-        setTransactions(txs);
-      } else {
-        setTransactions([]);
-      }
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const txs = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      } as Transaction));
+      setTransactions(txs);
+      setLoading(false);
+    }, (error) => {
+      console.error("History error:", error);
       setLoading(false);
     });
 

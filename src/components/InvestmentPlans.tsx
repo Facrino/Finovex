@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { UserProfile, InvestmentPlan } from '../types';
 import { motion } from 'motion/react';
-import { Rocket, Shield, Star, Zap, ChevronRight } from 'lucide-react';
+import { Rocket, Shield, Star, Zap, ChevronRight, Loader2, Check, AlertCircle } from 'lucide-react';
+import { doc, collection, addDoc, serverTimestamp, runTransaction } from 'firebase/firestore';
+import { db } from '../firebase';
 
 const plans: InvestmentPlan[] = [
   {
@@ -33,6 +36,80 @@ interface InvestmentPlansProps {
 }
 
 export default function InvestmentPlans({ profile }: InvestmentPlansProps) {
+  const [selectedPlan, setSelectedPlan] = useState<InvestmentPlan | null>(null);
+  const [amount, setAmount] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleInvest = async () => {
+    if (!profile || !selectedPlan || !amount) return;
+    const investAmount = parseFloat(amount);
+
+    if (investAmount < selectedPlan.minInvest || (selectedPlan.maxInvest && investAmount > selectedPlan.maxInvest)) {
+      setError(`Amount must be between $${selectedPlan.minInvest} and $${selectedPlan.maxInvest || '∞'}`);
+      return;
+    }
+
+    if (investAmount > profile.totalBalance) {
+      setError('Insufficient balance');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const userRef = doc(db, 'users', profile.uid);
+
+      await runTransaction(db, async (transaction) => {
+        const userSnap = await transaction.get(userRef);
+        if (!userSnap.exists()) throw new Error("User profile not found");
+
+        const currentBalance = userSnap.data().totalBalance;
+        if (currentBalance < investAmount) throw new Error("Insufficient balance");
+
+        transaction.update(userRef, {
+          totalBalance: currentBalance - investAmount,
+          activeInvestments: (userSnap.data().activeInvestments || 0) + 1
+        });
+
+        const investmentData = {
+          userId: profile.uid,
+          planId: selectedPlan.id,
+          planName: selectedPlan.name,
+          amount: investAmount,
+          startDate: serverTimestamp(),
+          endDate: Date.now() + selectedPlan.durationDays * 24 * 60 * 60 * 1000,
+          status: 'active',
+        };
+
+        const transactionData = {
+          userId: profile.uid,
+          type: 'invest',
+          amount: investAmount,
+          status: 'completed',
+          timestamp: serverTimestamp(),
+          details: `Invested in ${selectedPlan.name}`,
+        };
+
+        const investRef = doc(collection(db, 'investments'));
+        const txRef = doc(collection(db, 'transactions'));
+        
+        transaction.set(investRef, investmentData);
+        transaction.set(txRef, transactionData);
+      });
+
+      setSuccess(true);
+      setAmount('');
+      setSelectedPlan(null);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <div className="space-y-6">
       <div className="text-center mb-8">
@@ -47,7 +124,10 @@ export default function InvestmentPlans({ profile }: InvestmentPlansProps) {
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: index * 0.1 }}
-            className="bg-[#151b2d] rounded-[24px] p-6 border border-white/5 relative overflow-hidden group hover:border-emerald-500/30 transition-colors cursor-pointer"
+            onClick={() => setSelectedPlan(plan)}
+            className={`bg-[#151b2d] rounded-[24px] p-6 border transition-all cursor-pointer relative overflow-hidden group ${
+              selectedPlan?.id === plan.id ? 'border-emerald-500 bg-emerald-500/5' : 'border-white/5 hover:border-white/20'
+            }`}
           >
             <div className="flex justify-between items-center relative z-10">
               <div className="flex items-center gap-4">
@@ -90,9 +170,11 @@ export default function InvestmentPlans({ profile }: InvestmentPlansProps) {
                   <p className="text-sm font-medium text-emerald-500">Low</p>
                 </div>
               </div>
-              <button className="bg-white/5 hover:bg-white/10 p-2 rounded-xl transition-colors">
-                <ChevronRight className="w-5 h-5 text-gray-400" />
-              </button>
+              <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                selectedPlan?.id === plan.id ? 'border-emerald-500 bg-emerald-500' : 'border-white/10'
+              }`}>
+                {selectedPlan?.id === plan.id && <Check className="w-4 h-4 text-white" />}
+              </div>
             </div>
 
             {/* Background Accent */}
@@ -105,9 +187,47 @@ export default function InvestmentPlans({ profile }: InvestmentPlansProps) {
         ))}
       </div>
 
-      <button className="w-full bg-gradient-to-r from-emerald-500 to-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 mt-4">
-        Invest Now
-      </button>
+      {selectedPlan && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-[#151b2d] rounded-[32px] p-6 border border-emerald-500/30 space-y-4"
+        >
+          <div>
+            <label className="text-xs text-gray-500 uppercase font-bold tracking-widest mb-3 block">Investment Amount</label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-500 font-bold text-xl">$</span>
+              <input
+                type="number"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full bg-[#0a0f1d] border border-white/5 rounded-2xl py-4 pl-10 pr-4 text-2xl font-bold focus:outline-none focus:border-emerald-500/50"
+              />
+            </div>
+            {error && <p className="text-red-500 text-[10px] mt-2 font-bold">{error}</p>}
+          </div>
+
+          <button 
+            onClick={handleInvest}
+            disabled={loading || !amount}
+            className="w-full bg-gradient-to-r from-emerald-500 to-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm Investment'}
+          </button>
+        </motion.div>
+      )}
+
+      {success && (
+        <motion.div 
+          initial={{ opacity: 0 }} 
+          animate={{ opacity: 1 }} 
+          className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex items-center gap-3 text-emerald-500"
+        >
+          <Check className="w-5 h-5" />
+          <span className="text-sm font-bold">Investment successful! Your money is now growing.</span>
+        </motion.div>
+      )}
     </div>
   );
 }

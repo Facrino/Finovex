@@ -1,7 +1,8 @@
 import { UserProfile } from '../types';
-import { auth } from '../firebase';
-import { signOut } from 'firebase/auth';
-import { motion } from 'motion/react';
+import { auth, db } from '../firebase';
+import { signOut, updatePassword, updateEmail } from 'firebase/auth';
+import { doc, updateDoc } from 'firebase/firestore';
+import { motion, AnimatePresence } from 'motion/react';
 import { 
   User, 
   Shield, 
@@ -13,12 +14,23 @@ import {
   Check, 
   Users,
   MessageSquare,
-  Mail
+  Mail,
+  X,
+  Loader2
 } from 'lucide-react';
 import { useState } from 'react';
 
 export default function Profile({ profile }: { profile: UserProfile | null }) {
   const [copied, setCopied] = useState(false);
+  const [modalType, setModalType] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState('');
+  const [error, setError] = useState('');
+
+  // Form states
+  const [newName, setNewName] = useState(profile?.name || '');
+  const [newEmail, setNewEmail] = useState(profile?.email || '');
+  const [newPassword, setNewPassword] = useState('');
 
   if (!profile) return null;
 
@@ -28,11 +40,79 @@ export default function Profile({ profile }: { profile: UserProfile | null }) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleUpdateProfile = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const userRef = doc(db, 'users', profile.uid);
+      await updateDoc(userRef, { name: newName });
+      setSuccess('Profile updated successfully!');
+      setTimeout(() => {
+        setSuccess('');
+        setModalType(null);
+      }, 2000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!newPassword || newPassword.length < 6) {
+      setError('Password must be at least 6 characters');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      if (auth.currentUser) {
+        await updatePassword(auth.currentUser, newPassword);
+        setSuccess('Password changed successfully!');
+        setNewPassword('');
+        setTimeout(() => {
+          setSuccess('');
+          setModalType(null);
+        }, 2000);
+      }
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateEmail = async () => {
+    if (!newEmail || !newEmail.includes('@')) {
+      setError('Please enter a valid email');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      if (auth.currentUser) {
+        await updateEmail(auth.currentUser, newEmail);
+        const userRef = doc(db, 'users', profile.uid);
+        await updateDoc(userRef, { email: newEmail });
+        setSuccess('Email updated successfully!');
+        setTimeout(() => {
+          setSuccess('');
+          setModalType(null);
+        }, 2000);
+      }
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const menuItems = [
-    { icon: User, label: 'Personal Information', sub: 'Name, Email, Phone' },
-    { icon: Shield, label: 'Account Security', sub: '2FA, Login History' },
-    { icon: Lock, label: 'Change Password', sub: 'Update your password' },
-    { icon: HelpCircle, label: 'Support / Help', sub: 'Chat, Email support' },
+    { id: 'info', icon: User, label: 'Personal Information', sub: 'Name, Email, Phone' },
+    { id: 'email', icon: Mail, label: 'Change Email', sub: 'Update your email address' },
+    { id: 'security', icon: Shield, label: 'Account Security', sub: '2FA, Login History' },
+    { id: 'password', icon: Lock, label: 'Change Password', sub: 'Update your password' },
+    { id: 'support', icon: HelpCircle, label: 'Support / Help', sub: 'Chat, Email support' },
   ];
 
   return (
@@ -78,6 +158,7 @@ export default function Profile({ profile }: { profile: UserProfile | null }) {
         {menuItems.map((item, index) => (
           <button
             key={index}
+            onClick={() => setModalType(item.id)}
             className="w-full flex items-center justify-between p-5 hover:bg-white/5 transition-colors border-b border-white/5 last:border-0"
           >
             <div className="flex items-center gap-4">
@@ -93,6 +174,127 @@ export default function Profile({ profile }: { profile: UserProfile | null }) {
           </button>
         ))}
       </div>
+
+      {/* Modals */}
+      <AnimatePresence>
+        {modalType && (
+          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4 sm:p-6">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setModalType(null)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 100, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 100, scale: 0.95 }}
+              className="relative w-full max-w-md bg-[#151b2d] rounded-[32px] p-8 border border-white/10 shadow-2xl"
+            >
+              <button
+                onClick={() => setModalType(null)}
+                className="absolute top-6 right-6 text-gray-500 hover:text-white"
+              >
+                <X className="w-6 h-6" />
+              </button>
+
+              {modalType === 'info' && (
+                <div className="space-y-6">
+                  <h3 className="text-xl font-bold">Personal Information</h3>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="text-[10px] text-gray-500 uppercase font-bold tracking-widest mb-2 block">Full Name</label>
+                      <input
+                        type="text"
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        className="w-full bg-[#0a0f1d] border border-white/5 rounded-2xl py-4 px-4 focus:outline-none focus:border-emerald-500/50"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-gray-500 uppercase font-bold tracking-widest mb-2 block">Email Address</label>
+                      <input
+                        type="email"
+                        value={profile.email}
+                        disabled
+                        className="w-full bg-[#0a0f1d]/50 border border-white/5 rounded-2xl py-4 px-4 text-gray-500 cursor-not-allowed"
+                      />
+                    </div>
+                  </div>
+                  {error && <p className="text-red-500 text-xs">{error}</p>}
+                  {success && <p className="text-emerald-500 text-xs">{success}</p>}
+                  <button
+                    onClick={handleUpdateProfile}
+                    disabled={loading}
+                    className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2"
+                  >
+                    {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Save Changes'}
+                  </button>
+                </div>
+              )}
+
+              {modalType === 'email' && (
+                <div className="space-y-6">
+                  <h3 className="text-xl font-bold">Change Email</h3>
+                  <div>
+                    <label className="text-[10px] text-gray-500 uppercase font-bold tracking-widest mb-2 block">New Email Address</label>
+                    <input
+                      type="email"
+                      placeholder="Enter new email"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      className="w-full bg-[#0a0f1d] border border-white/5 rounded-2xl py-4 px-4 focus:outline-none focus:border-emerald-500/50"
+                    />
+                  </div>
+                  {error && <p className="text-red-500 text-xs">{error}</p>}
+                  {success && <p className="text-emerald-500 text-xs">{success}</p>}
+                  <button
+                    onClick={handleUpdateEmail}
+                    disabled={loading}
+                    className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2"
+                  >
+                    {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Update Email'}
+                  </button>
+                </div>
+              )}
+
+              {modalType === 'password' && (
+                <div className="space-y-6">
+                  <h3 className="text-xl font-bold">Change Password</h3>
+                  <div>
+                    <label className="text-[10px] text-gray-500 uppercase font-bold tracking-widest mb-2 block">New Password</label>
+                    <input
+                      type="password"
+                      placeholder="Min 6 characters"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full bg-[#0a0f1d] border border-white/5 rounded-2xl py-4 px-4 focus:outline-none focus:border-blue-500/50"
+                    />
+                  </div>
+                  {error && <p className="text-red-500 text-xs">{error}</p>}
+                  {success && <p className="text-emerald-500 text-xs">{success}</p>}
+                  <button
+                    onClick={handleChangePassword}
+                    disabled={loading}
+                    className="w-full bg-blue-500 text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2"
+                  >
+                    {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Update Password'}
+                  </button>
+                </div>
+              )}
+
+              {(modalType === 'security' || modalType === 'support') && (
+                <div className="text-center py-10">
+                  <HelpCircle className="w-12 h-12 text-gray-700 mx-auto mb-4" />
+                  <h3 className="text-lg font-bold mb-2">Coming Soon</h3>
+                  <p className="text-gray-500 text-sm">This feature is being implemented and will be available shortly.</p>
+                </div>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Support Buttons */}
       <div className="grid grid-cols-2 gap-4">

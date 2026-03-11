@@ -1,24 +1,58 @@
 import { useState } from 'react';
 import { UserProfile } from '../types';
 import { motion } from 'motion/react';
-import { Copy, Check, Info, Wallet, CreditCard, Smartphone } from 'lucide-react';
+import { Copy, Check, Info, Wallet, CreditCard, Smartphone, Loader2 } from 'lucide-react';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '../firebase';
 
 export default function Deposit({ profile }: { profile: UserProfile | null }) {
   const [amount, setAmount] = useState('10.00');
   const [copied, setCopied] = useState(false);
-  const [method, setMethod] = useState('crypto');
-  const usdtAddress = 'TDg6nzpAbEBNw53L2wiKPjRxAA7naB9aQG';
+  const [method, setMethod] = useState('btc');
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  
+  const paymentDetails = {
+    btc: { address: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', label: 'BTC Address' },
+    binance: { address: 'binance_pay_id_12345678', label: 'Binance Pay ID' },
+    skrill: { address: 'payments@finovex.com', label: 'Skrill Email' },
+    card: { address: 'Redirecting to secure gateway...', label: 'Payment Link' }
+  };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(usdtAddress);
+  const handleCopy = (text: string) => {
+    navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleDeposit = async () => {
+    if (!profile || !amount || parseFloat(amount) < 10) return;
+    setLoading(true);
+    try {
+      const transaction = {
+        userId: profile.uid,
+        type: 'deposit',
+        amount: parseFloat(amount),
+        status: 'pending',
+        timestamp: serverTimestamp(),
+        details: `Deposit via ${method.toUpperCase()}`,
+      };
+
+      await addDoc(collection(db, 'transactions'), transaction);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (error) {
+      console.error("Deposit error:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const methods = [
-    { id: 'crypto', icon: Wallet, label: 'Cryptocurrency', color: 'text-emerald-500' },
-    { id: 'card', icon: CreditCard, label: 'Credit / Debit Card', color: 'text-blue-500' },
-    { id: 'mobile', icon: Smartphone, label: 'Mobile Money', color: 'text-purple-500' },
+    { id: 'btc', icon: Wallet, label: 'Bitcoin (BTC)', color: 'text-orange-500' },
+    { id: 'binance', icon: Smartphone, label: 'Binance Pay', color: 'text-yellow-500' },
+    { id: 'skrill', icon: CreditCard, label: 'Skrill', color: 'text-purple-500' },
+    { id: 'card', icon: CreditCard, label: 'Credit Card', color: 'text-blue-500' },
   ];
 
   return (
@@ -68,34 +102,52 @@ export default function Deposit({ profile }: { profile: UserProfile | null }) {
           ))}
         </div>
 
-        {method === 'crypto' && (
+        {method && (
           <motion.div
+            key={method}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             className="bg-emerald-500/5 border border-emerald-500/10 rounded-2xl p-4 space-y-3"
           >
             <div className="flex items-center gap-2 text-emerald-500">
               <Info className="w-4 h-4" />
-              <span className="text-xs font-bold uppercase tracking-wider">USDT (TRC20) Address</span>
+              <span className="text-xs font-bold uppercase tracking-wider">
+                {paymentDetails[method as keyof typeof paymentDetails].label}
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <code className="flex-1 bg-black/20 rounded-lg p-3 text-[10px] break-all text-gray-300">
-                {usdtAddress}
+                {paymentDetails[method as keyof typeof paymentDetails].address}
               </code>
-              <button
-                onClick={handleCopy}
-                className="p-3 bg-emerald-500 rounded-lg text-white active:scale-95 transition-transform"
-              >
-                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              </button>
+              {method !== 'card' && (
+                <button
+                  onClick={() => handleCopy(paymentDetails[method as keyof typeof paymentDetails].address)}
+                  className="p-3 bg-emerald-500 rounded-lg text-white active:scale-95 transition-transform"
+                >
+                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                </button>
+              )}
             </div>
           </motion.div>
         )}
 
-        <button className="w-full bg-gradient-to-r from-emerald-500 to-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20">
-          Confirm Deposit
+        <button 
+          onClick={handleDeposit}
+          disabled={loading || success}
+          className="w-full bg-gradient-to-r from-emerald-500 to-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : success ? <Check className="w-5 h-5" /> : 'Confirm Deposit'}
         </button>
       </div>
+      {success && (
+        <motion.p 
+          initial={{ opacity: 0 }} 
+          animate={{ opacity: 1 }} 
+          className="text-center text-emerald-500 text-sm font-bold mt-4"
+        >
+          Deposit request sent! Please wait for confirmation.
+        </motion.p>
+      )}
     </div>
   );
 }
