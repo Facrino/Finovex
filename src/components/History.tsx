@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { UserProfile, Transaction } from '../types';
-import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
+import { ref, onValue, query, orderByKey } from 'firebase/database';
 import { db } from '../firebase';
 import { motion } from 'motion/react';
 import { ArrowUpRight, ArrowDownLeft, TrendingUp, Wallet, Gift, Clock } from 'lucide-react';
@@ -12,15 +12,19 @@ export default function History({ profile }: { profile: UserProfile | null }) {
   useEffect(() => {
     if (!profile) return;
 
-    const q = query(
-      collection(db, 'transactions'),
-      where('userId', '==', profile.uid),
-      orderBy('timestamp', 'desc')
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const txs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
-      setTransactions(txs);
+    const txRef = ref(db, `transactions/${profile.uid}`);
+    
+    const unsubscribe = onValue(txRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const data = snapshot.val();
+        const txs = Object.keys(data).map(key => ({
+          id: key,
+          ...data[key]
+        } as Transaction)).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setTransactions(txs);
+      } else {
+        setTransactions([]);
+      }
       setLoading(false);
     });
 
@@ -73,7 +77,7 @@ export default function History({ profile }: { profile: UserProfile | null }) {
                   <div>
                     <h4 className="font-bold text-sm capitalize">{tx.type.replace('_', ' ')}</h4>
                     <p className="text-[10px] text-gray-500">
-                      {tx.timestamp?.toDate ? tx.timestamp.toDate().toLocaleDateString() : 'Just now'}
+                      {tx.timestamp ? new Date(tx.timestamp).toLocaleDateString() : 'Just now'}
                     </p>
                   </div>
                 </div>

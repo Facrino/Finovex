@@ -8,7 +8,7 @@ export interface UserProfile {
   activeInvestments: number;
   referralCode: string;
   referredBy?: string;
-  createdAt: any;
+  createdAt: number;
   role?: 'user' | 'admin';
 }
 
@@ -26,8 +26,8 @@ export interface Investment {
   userId: string;
   planId: string;
   amount: number;
-  startDate: any;
-  endDate: any;
+  startDate: number;
+  endDate: number;
   status: 'active' | 'completed';
 }
 
@@ -37,6 +37,6 @@ export interface Transaction {
   type: 'deposit' | 'invest' | 'profit' | 'withdraw' | 'referral_bonus';
   amount: number;
   status: 'pending' | 'completed' | 'failed';
-  timestamp: any;
+  timestamp: number;
   details?: string;
 }

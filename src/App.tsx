@@ -5,7 +5,7 @@
 
 import { useState, useEffect } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
+import { ref, get, set, onValue } from 'firebase/database';
 import { auth, db } from './firebase';
 import { UserProfile } from './types';
 import Login from './components/Login';
@@ -29,11 +29,11 @@ export default function App() {
       setUser(firebaseUser);
       if (firebaseUser) {
         // Fetch or create profile
-        const profileRef = doc(db, 'users', firebaseUser.uid);
-        const profileSnap = await getDoc(profileRef);
+        const profileRef = ref(db, `users/${firebaseUser.uid}`);
+        const profileSnap = await get(profileRef);
 
         if (profileSnap.exists()) {
-          setProfile(profileSnap.data() as UserProfile);
+          setProfile(profileSnap.val() as UserProfile);
         } else {
           const newProfile: UserProfile = {
             uid: firebaseUser.uid,
@@ -43,16 +43,16 @@ export default function App() {
             totalProfit: 0,
             activeInvestments: 0,
             referralCode: Math.random().toString(36).substring(2, 8).toUpperCase(),
-            createdAt: new Date(),
+            createdAt: Date.now(),
           };
-          await setDoc(profileRef, newProfile);
+          await set(profileRef, newProfile);
           setProfile(newProfile);
         }
 
         // Listen for real-time updates
-        const unsubProfile = onSnapshot(profileRef, (doc) => {
-          if (doc.exists()) {
-            setProfile(doc.data() as UserProfile);
+        const unsubProfile = onValue(profileRef, (snapshot) => {
+          if (snapshot.exists()) {
+            setProfile(snapshot.val() as UserProfile);
           }
         });
 
