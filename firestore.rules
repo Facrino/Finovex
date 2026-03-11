@@ -1,0 +1,139 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Fields:
+//   - uid: string (required)
+//   - name: string
+//   - email: string (required, email format)
+//   - phone: string
+//   - totalBalance: number (required)
+//   - totalProfit: number (required)
+//   - activeInvestments: number
+//   - referralCode: string
+//   - referredBy: string
+//   - createdAt: timestamp
+//
+// Collection: investmentPlans
+// Fields:
+//   - id: string (required)
+//   - name: string (required)
+//   - minInvest: number (required)
+//   - maxInvest: number
+//   - profitPercentage: number (required)
+//   - durationDays: number
+//
+// Collection: investments
+// Fields:
+//   - id: string (required)
+//   - userId: string (required)
+//   - planId: string (required)
+//   - amount: number (required)
+//   - startDate: timestamp
+//   - endDate: timestamp
+//   - status: string (enum: active, completed)
+//
+// Collection: transactions
+// Fields:
+//   - id: string (required)
+//   - userId: string (required)
+//   - type: string (enum: deposit, invest, profit, withdraw, referral_bonus)
+//   - amount: number (required)
+//   - status: string (enum: pending, completed, failed)
+//   - timestamp: timestamp
+//   - details: string
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "sorafabrico24@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email', 'totalBalance', 'totalProfit']) &&
+             data.uid is string &&
+             isValidEmail(data.email) &&
+             data.totalBalance is number &&
+             data.totalProfit is number;
+    }
+
+    function isValidInvestment(data) {
+      return hasRequiredFields(['id', 'userId', 'planId', 'amount', 'status']) &&
+             data.userId == request.auth.uid &&
+             data.amount is number && data.amount > 0 &&
+             data.status in ['active', 'completed'];
+    }
+
+    function isValidTransaction(data) {
+      return hasRequiredFields(['id', 'userId', 'type', 'amount', 'status', 'timestamp']) &&
+             data.userId == request.auth.uid &&
+             data.amount is number && data.amount > 0 &&
+             data.type in ['deposit', 'invest', 'profit', 'withdraw', 'referral_bonus'] &&
+             data.status in ['pending', 'completed', 'failed'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && 
+                      (!('role' in request.resource.data) || isAdmin());
+      allow update: if (isOwner(userId) && isValidUser(request.resource.data) && 
+                      request.resource.data.role == resource.data.role) || isAdmin();
+    }
+
+    match /investmentPlans/{planId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /investments/{investmentId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidInvestment(request.resource.data);
+      allow update: if isAdmin(); // Only admin can update investment status (e.g. mark completed)
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidTransaction(request.resource.data);
+      allow update: if isAdmin(); // Only admin can approve/fail transactions
+    }
+  }
+}
