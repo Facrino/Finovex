@@ -15,6 +15,7 @@ import Deposit from './components/Deposit';
 import Withdraw from './components/Withdraw';
 import History from './components/History';
 import Profile from './components/Profile';
+import Admin from './components/Admin';
 import Navigation from './components/Navigation';
 import { Loader2, AlertTriangle } from 'lucide-react';
 
@@ -188,16 +189,23 @@ export default function App() {
       case 'withdraw': return <Withdraw profile={profile} />;
       case 'history': return <History profile={profile} />;
       case 'profile': return <Profile profile={profile} />;
+      case 'admin': return <Admin />;
       default: return <Dashboard profile={profile} onNavigate={setCurrentPage} />;
     }
   };
+
+  const isAdmin = user?.email === 'sorafabrico24@gmail.com';
 
   return (
     <div className="min-h-screen bg-[#0a0f1d] text-white pb-24">
       <div className="max-w-md mx-auto px-4 pt-6">
         {renderPage()}
       </div>
-      <Navigation currentPage={currentPage} setCurrentPage={setCurrentPage} />
+      <Navigation 
+        currentPage={currentPage} 
+        setCurrentPage={setCurrentPage} 
+        isAdmin={isAdmin}
+      />
     </div>
   );
 }

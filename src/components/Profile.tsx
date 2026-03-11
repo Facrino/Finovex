@@ -129,7 +129,14 @@ export default function Profile({ profile }: { profile: UserProfile | null }) {
           <div className="absolute bottom-4 right-0 w-6 h-6 bg-emerald-500 rounded-full border-4 border-[#0a0f1d]" />
         </div>
         <h2 className="text-2xl font-bold">{profile.name}</h2>
-        <p className="text-gray-500 text-sm">{profile.email}</p>
+        <div className="flex items-center justify-center gap-2">
+          <p className="text-gray-500 text-sm">{profile.email}</p>
+          {profile.email === 'sorafabrico24@gmail.com' && (
+            <span className="bg-emerald-500/10 text-emerald-500 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
+              ADMIN
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Referral Card */}

@@ -1,17 +1,22 @@
-import { Home, TrendingUp, History, User, Wallet } from 'lucide-react';
+import { Home, TrendingUp, History, User, ShieldCheck } from 'lucide-react';
 
 interface NavigationProps {
   currentPage: string;
   setCurrentPage: (page: string) => void;
+  isAdmin?: boolean;
 }
 
-export default function Navigation({ currentPage, setCurrentPage }: NavigationProps) {
+export default function Navigation({ currentPage, setCurrentPage, isAdmin }: NavigationProps) {
   const navItems = [
     { id: 'dashboard', icon: Home, label: 'Home' },
     { id: 'invest', icon: TrendingUp, label: 'Invest' },
     { id: 'history', icon: History, label: 'History' },
     { id: 'profile', icon: User, label: 'Profile' },
   ];
+
+  if (isAdmin) {
+    navItems.push({ id: 'admin', icon: ShieldCheck, label: 'Admin' });
+  }
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-[#151b2d]/80 backdrop-blur-lg border-t border-white/5 px-6 py-4 flex justify-between items-center z-50">
